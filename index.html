@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0e1621">
+<title>Gift Radar</title>
+<script src="https://telegram.org"></script>
+<style>
+:root{
+  --bg:#0e1621; --bg2:#17212b; --card:#1c2733; --card2:#242f3d;
+  --text:#f5f5f5; --sub:#7d8b99; --accent:#2aabee; --green:#31c453;
+  --red:#ef5b5b; --border:#0a1017;
+}
+body.tg{--bg:var(--tg-theme-bg-color,#0e1621);--bg2:var(--tg-theme-secondary-bg-color,#17212b);
+  --card:var(--tg-theme-section-bg-color,#1c2733);--text:var(--tg-theme-text-color,#f5f5f5);
+  --sub:var(--tg-theme-hint-color,#7d8b99);--accent:var(--tg-theme-button-color,#2aabee);}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif;padding-bottom:24px}
+header{position:sticky;top:0;z-index:5;background:var(--bg2);padding:12px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.6s infinite}
+.dot.err{background:var(--red);box-shadow:0 0 8px var(--red)}
+@keyframes pulse{50%{opacity:.4}}
+h1{font-size:17px;flex:1}
+.src{font-size:12px;color:var(--sub)}
+.panel{background:var(--bg2);margin:10px 12px;border-radius:14px;padding:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+input,select{background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text);
+  padding:9px 10px;font-size:14px;min-width:0;outline:none;flex:1}
+input:focus{border-color:var(--accent)}
+label.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);flex:1;min-width:130px}
+input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;accent-color:var(--accent)}
+button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
+button.ghost{background:var(--card);color:var(--text)}
+#status{font-size:12px;color:var(--sub);margin-top:6px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;padding:4px 12px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;position:relative;transition:transform .12s}
+.card:active{transform:scale(.98)}
+.card.hot{border-color:var(--green);box-shadow:0 0 0 1px var(--green),0 4px 18px rgba(49,196,83,.25)}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--card2)}
+.b{padding:10px}
+.nm{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:11px;color:var(--sub);margin:4px 0}
+.meta b{color:var(--text);font-weight:600}
+.up{position:absolute;top:8px;left:8px;background:rgba(239,91,91,.95);color:#fff;font-size:10px;font-weight:700;padding:3px 7px;border-radius:20px}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;margin-right:4px}
+.pill.g{background:rgba(49,196,83,.15);color:var(--green)}
+.pill.n{background:var(--card2);color:var(--sub)}
+.buy{display:block;text-align:center;margin-top:8px;background:var(--accent);color:#fff;border-radius:9px;padding:8px;font-size:13px;font-weight:600;text-decoration:none}
+#empty{text-align:center;color:var(--sub);padding:60px 20px;font-size:14px}
+@media(min-width:720px){#grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <div class="dot" id="dot"></div>
+  <h1>🎁 Gift Radar</h1>
+  <span class="src" id="src">…</span>
+</header>
+
+<div class="panel">
+  <div class="row">
+    <input id="fModel" placeholder="Модель (Redo, Obelisk…)">
+    <input id="fBackdrop" placeholder="Фон (Black…)">
+  </div>
+  <div class="row">
+    <input id="fCollection" placeholder="Коллекция (необязательно)">
+    <input id="fMaxPrice" placeholder="Макс цена TON" inputmode="decimal">
+    <input id="fMinProfit" placeholder="Мин выгода %" inputmode="numeric">
+  </div>
+  <div class="row">
+    <label class="chk"><input type="checkbox" id="fUpgraded" checked> только улучшенные</label>
+    <label class="chk"><input type="checkbox" id="fSound" checked> 🔊 звук</label>
+  </div>
+  <div class="row">
+    <button id="btnSave">💾 Сохранить в бота</button>
+    <button class="ghost" id="btnReset">Сброс</button>
+  </div>
+  <div id="status"></div>
+</div>
+
+<div id="grid"></div>
+<div id="empty">⏳ Жду первые события с маркетплейсов TON…<br><small>Если долго пусто — проверь /status в боте.</small></div>
+
+<script>
+"use strict";
+var tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { document.body.classList.add("tg"); try { tg.ready(); tg.expand(); } catch(e){} }
+
+var S = { model:"", backdrop:"", collection:"", max_price:0, min_profit:0, upgraded_only:true, sound:true };
+try {
+  var saved = JSON.parse(localStorage.getItem("gr_filters") || "null");
+  if (saved) { for (var k in S) if (saved[k] !== undefined) S[k] = saved[k]; }
+} catch(e){}
+
+function $(id){ return document.getElementById(id); }
+$("fModel").value=S.model; $("fBackdrop").value=S.backdrop; $("fCollection").value=S.collection;
+$("fMaxPrice").value=S.max_price||""; $("fMinProfit").value=S.min_profit||"";
+$("fUpgraded").checked=!!S.upgraded_only; $("fSound").checked=!!S.sound;
+
+function collect(){
+  S.model=$("fModel").value.trim(); S.backdrop=$("fBackdrop").value.trim();
+  S.collection=$("fCollection").value.trim();
+  S.max_price=parseFloat((""+$("fMaxPrice").value).replace(",","."))||0;
+  S.min_profit=parseFloat((""+$("fMinProfit").value).replace(",","."))||0;
+  S.upgraded_only=$("fUpgraded").checked; S.sound=$("fSound").checked;
+  try{ localStorage.setItem("gr_filters", JSON.stringify(S)); }catch(e){}
+}
+
+function match(it){
+  function has(v,txt){ return !v || (txt||"").toLowerCase().indexOf(v.toLowerCase())!==-1; }
+  if (!has(S.collection, it.collection)) return false;
+  if (!has(S.model, it.model)) return false;
+  if (!has(S.backdrop, it.backdrop)) return false;
+  if (S.upgraded_only && !it.upgraded) return false;
+  if (S.max_price && !(it.price>0 && it.price<=S.max_price)) return false;
+  if (S.min_profit && !(it.profit!==null && it.profit>=S.min_profit)) return false;
+  return true;
+}
+
+var __ac=null;
+function beep(){
+  if (!S.sound) return;
+  try{
+    __ac = __ac || new (window.AudioContext||window.webkitAudioContext)();
+    if (__ac.state==="suspended") __ac.resume();
+    var t=__ac.currentTime, o=__ac.createOscillator(), g=__ac.createGain();
+    o.type="sine"; o.frequency.setValueAtTime(880,t);
+    o.frequency.setValueAtTime(1174.66,t+0.12);
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(0.22,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.4);
+    o.connect(g); g.connect(__ac.destination); o.start(t); o.stop(t+0.45);
+  }catch(e){}
+}
+if (tg) tg.MainButton.hide && tg.MainButton.hide();
+
+function ago(ts){
+  var d=Math.max(0,Math.floor(Date.now()/1000-ts));
+  if (d<8) return "только что"; if (d<60) return d+" сек назад";
+  if (d<3600) return Math.floor(d/60)+" мин назад"; return Math.floor(d/3600)+" ч назад";
+}
+function esc(s){ return (""+(s==null?"":s)).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"'"}[c]; }); }
+
+var seenIds={}, grid=$("grid");
+function render(items){
+  var fresh=false, html="", shown=0;
+  for (var i=0;i<items.length;i++){
+    var it=items[i]; if(!match(it)) continue;
+    if (!seenIds[it.id]) { seenIds[it.id]=1; fresh=true; }
+    shown++;
+    var hot=(it.profit!==null && it.profit>=15);
+    var pill=it.profit!==null
+      ? '<span class="pill '+(hot?'g':'n')+'">выгода +'+esc(it.profit)+'%</span>' : "";
+    var price=it.price>0? esc(it.price.toFixed(2))+" TON" : "—";
+    var floor=it.floor? esc(it.floor.toFixed(2))+" TON" : "—";
+    var num=it.number? " • #"+esc(it.number) : "";
+    html+='<div class="card'+(hot?' hot':'')+'">'
+      +(it.upgraded?'<div class="up">UPGRADED</div>':'')
+      +(it.image?'<img src="'+esc(it.image)+'" alt="" loading="lazy">':'')
+      +'<div class="b"><div class="nm">'+esc(it.name)+'</div>'
+      +'<div class="meta">🧩 <b>'+esc(it.model||"—")+'</b> • Фон: '+esc(it.backdrop||"—")+num+'</div>'
+      +'<div class="meta">💰 <b>'+price+'</b> • флор: '+floor+' '+pill+'</div>'
+      +'<div class="meta">⏱ '+ago(it.ts)+' • '+esc(it.collection||"gifts")+'</div>'
+      +'<a class="buy" href="'+esc(it.link)+'" target="_blank" rel="noopener">Купить на маркете</a>'
+      +'</div></div>';
+  }
+  if (shown===0){ $("empty").style.display="block"; return; }
+  $("empty").style.display="none";
+  grid.innerHTML=html;
+  if (fresh) { beep(); if (tg&&tg.HapticFeedback) try{tg.HapticFeedback.notificationOccurred("success");}catch(e){} }
+}
+
+async function poll(){
+  try{
+    var r=await fetch("/api/feed?limit=100",{cache:"no-store"});
+    if(!r.ok) throw new Error("http "+r.status);
+    var d=await r.json();
+    $("src").textContent=d.status||"—";
+    $("dot").classList.remove("err");
+    render(d.items||[]);
+  }catch(e){ $("dot").classList.add("err"); $("src").textContent="offline"; }
+}
+async function pollStatus(){
+  try{
+    var r=await fetch("/api/status",{cache:"no-store"}); var d=await r.json();
+    $("status").textContent="событий: "+d.events+" • флоров: "+d.floors
+      +" • ошибок: "+d.errors+" • юзеров: "+d.users+" • аптайм: "+Math.floor(d.uptime/60)+" мин";
+  }catch(e){}
+}
+
+$("btnSave").onclick=function(){
+  collect();
+  var init=tg? (tg.initData||"") : "";
+  fetch("/api/filters",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({init_data:init,filters:S})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      var msg=d.ok?"✅ Фильтры сохранены — алерты придут в бота":"⚠️ Сохранено локально (открой через кнопку в боте, чтобы привязать)";
+      $("status").textContent=msg;
+  
